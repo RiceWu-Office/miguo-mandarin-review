@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>米果一下國語 6 天複習小屋</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-dots" aria-hidden="true"></div>
+
+  <!-- 頂部固定導覽列 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" id="goHomeBtn" type="button" aria-label="回到首頁">
+        <span class="brand-badge">國</span>
+        <span class="brand-text">
+          <strong>米果一下國語</strong>
+          <small>6 天快樂複習小屋</small>
+        </span>
+      </button>
+
+      <div class="topbar-controls">
+        <!-- 20 分鐘計時器 -->
+        <div class="timer-pill" id="timerWidget" title="每單元建議約 20 分鐘">
+          <span class="timer-icon" aria-hidden="true">⏱</span>
+          <span class="timer-display" id="timerDisplay">20:00</span>
+          <button class="timer-btn" id="timerToggleBtn" type="button" aria-label="開始或暫停計時">開始</button>
+          <button class="timer-btn ghost" id="timerResetBtn" type="button" aria-label="重設計時器">重設</button>
+        </div>
+
+        <button class="toggle-chip active" id="zhuyinToggleBtn" type="button" aria-pressed="true">
+          <span class="chip-dot"></span>注音開
+        </button>
+
+        <button class="toggle-chip active" id="soundToggleBtn" type="button" aria-pressed="true">
+          <span class="chip-icon" aria-hidden="true">🔊</span>音效開
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 首頁：6 天複習進度總覽 -->
+    <section id="homeView" class="view active">
+      <section class="hero-card">
+        <div class="hero-copy">
+          <div class="hero-pill">康軒一下國語 · 第 1～6 課</div>
+          <h1>每天 <span class="highlight">20 分鐘</span>，輕鬆複習不累人！</h1>
+          <p class="hero-desc">
+            先讀課文重點（6 分鐘），再玩生字閃卡（7 分鐘），最後挑戰小測驗（7 分鐘），收集全部的小星星吧！
+          </p>
+          <div class="overall-progress">
+            <div class="progress-meta">
+              <span id="overallStatusText">已完成 0 / 6 天</span>
+              <span id="overallStarsText">⭐ 0 / 18 顆星</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="overallProgressFill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="plan-card-mini">
+            <div class="mini-row"><span class="mini-time">6 分鐘</span><span>📖 課文與重點</span></div>
+            <div class="mini-row"><span class="mini-time">7 分鐘</span><span>🃏 生字詞語閃卡</span></div>
+            <div class="mini-row"><span class="mini-time">7 分鐘</span><span>🏆 闖關小測驗</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="drill-section">
+        <div class="section-heading">
+          <h2>🎯 三大專項特訓（注音・部首・造詞）</h2>
+          <span class="hint-tag">隨機出題 · 涵蓋全部 74 個生字</span>
+        </div>
+        <div class="drill-grid">
+          <button class="drill-card drill-zhuyin" id="startDrillZhuyinBtn" type="button">
+            <span class="drill-icon" aria-hidden="true">ㄅ</span>
+            <div class="drill-copy">
+              <strong>注音練習</strong>
+              <small>看國字選正確注音（含輕聲與破音字）</small>
+            </div>
+            <span class="drill-go">開始 →</span>
+          </button>
+          <button class="drill-card drill-radical" id="startDrillRadicalBtn" type="button">
+            <span class="drill-icon" aria-hidden="true">部</span>
+            <div class="drill-copy">
+              <strong>部首練習</strong>
+              <small>認識生字部首與筆畫數</small>
+            </div>
+            <span class="drill-go">開始 →</span>
+          </button>
+          <button class="drill-card drill-vocab" id="startDrillVocabBtn" type="button">
+            <span class="drill-icon" aria-hidden="true">詞</span>
+            <div class="drill-copy">
+              <strong>造詞練習</strong>
+              <small>看詞語填空，學會正確配對生字</small>
+            </div>
+            <span class="drill-go">開始 →</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="section-heading">
+        <h2>6 天學習進度表</h2>
+        <button class="text-btn" id="resetProgressBtn" type="button">清除進度紀錄</button>
+      </div>
+
+      <div class="day-grid" id="dayGrid">
+        <!-- 由 app.js 動態產生 -->
+      </div>
+    </section>
+
+    <!-- 專項特訓畫面（注音／部首／造詞） -->
+    <section id="drillView" class="view">
+      <div class="lesson-header">
+        <button class="back-btn" id="drillBackHomeBtn" type="button">← 回首頁</button>
+        <div class="lesson-title-wrap">
+          <span class="lesson-day-badge" id="drillBadge">專項特訓</span>
+          <h1 id="drillTitle">注音練習</h1>
+        </div>
+        <select id="drillScopeSelect" class="scope-select" aria-label="選擇練習範圍">
+          <option value="all">全部（第 1～6 課）</option>
+          <option value="1">Day 1：第一課《拍拍手》</option>
+          <option value="2">Day 2：第二課《這是誰的》</option>
+          <option value="3">Day 3：第三課《秋千》</option>
+          <option value="4">Day 4：第四課《大個子，小個子》</option>
+          <option value="5">Day 5：第五課《比一比》</option>
+          <option value="6">Day 6：第六課《小路》</option>
+        </select>
+      </div>
+
+      <div class="card quiz-card" id="drillContainer">
+        <!-- 由 app.js 動態產生 -->
+      </div>
+    </section>
+
+    <!-- 單課學習畫面 -->
+    <section id="lessonView" class="view">
+      <div class="lesson-header" id="lessonHeader">
+        <button class="back-btn" id="backHomeBtn" type="button">← 回進度表</button>
+        <div class="lesson-title-wrap">
+          <span class="lesson-day-badge" id="lessonDayBadge">Day 1</span>
+          <h1 id="lessonTitle">第一課《拍拍手》</h1>
+          <span class="lesson-time-tag">建議 20 分鐘</span>
+        </div>
+        <button class="speak-pill" id="readLessonBtn" type="button">
+          <span aria-hidden="true">🔈</span> 朗讀課文
+        </button>
+      </div>
+
+      <!-- 3 個學習步驟切換（6 + 7 + 7 = 20 分鐘） -->
+      <nav class="step-tabs" role="tablist" aria-label="學習步驟">
+        <button class="step-tab active" data-tab="summary" role="tab" aria-selected="true" type="button">
+          <span class="step-num">1</span>
+          <span class="step-info">
+            <strong>重點整理</strong>
+            <small>約 6 分鐘</small>
+          </span>
+          <span class="step-check" id="checkSummary">○</span>
+        </button>
+        <button class="step-tab" data-tab="flashcards" role="tab" aria-selected="false" type="button">
+          <span class="step-num">2</span>
+          <span class="step-info">
+            <strong>生字閃卡</strong>
+            <small>約 7 分鐘</small>
+          </span>
+          <span class="step-check" id="checkFlashcards">○</span>
+        </button>
+        <button class="step-tab" data-tab="quiz" role="tab" aria-selected="false" type="button">
+          <span class="step-num">3</span>
+          <span class="step-info">
+            <strong>闖關測驗</strong>
+            <small>約 7 分鐘</small>
+          </span>
+          <span class="step-check" id="checkQuiz">○</span>
+        </button>
+      </nav>
+
+      <!-- 步驟 1：課文與重點整理 -->
+      <div class="tab-panel active" id="panelSummary" role="tabpanel">
+        <div class="summary-grid">
+          <article class="card poem-card">
+            <div class="card-head">
+              <h2>📖 課文念一念</h2>
+              <span class="author-tag" id="lessonAuthor"></span>
+            </div>
+            <div class="poem-body" id="lessonTextBody"></div>
+          </article>
+
+          <article class="card highlight-card">
+            <div class="card-head">
+              <h2>✨ 識字小發現</h2>
+            </div>
+            <div id="lessonDiscoveryBody" class="discovery-body"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>✍️ 我會寫字（生字表）</h2>
+            <span class="hint-tag">點一下生字可以聽發音喔！</span>
+          </div>
+          <div class="char-grid" id="charGrid"></div>
+          <div class="tip-banner" id="writingTipBanner"></div>
+        </article>
+
+        <div class="summary-grid">
+          <article class="card">
+            <div class="card-head">
+              <h2>🧩 認識詞語</h2>
+            </div>
+            <div id="vocabPracticeBody" class="info-blocks"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>💬 我會造句</h2>
+            </div>
+            <div id="sentenceBody" class="info-blocks"></div>
+          </article>
+        </div>
+
+        <div class="panel-footer">
+          <button class="primary-btn" id="completeSummaryBtn" type="button">
+            讀完囉！前往生字閃卡 →
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟 2：生字與詞語閃卡 -->
+      <div class="tab-panel" id="panelFlashcards" role="tabpanel">
+        <div class="card flashcard-toolbar">
+          <div class="fc-stats">
+            <span id="fcCountText">第 1 / 9 張</span>
+            <span class="fc-pill known" id="fcKnownText">已會 0 張</span>
+            <span class="fc-pill review" id="fcReviewText">再練習 0 張</span>
+          </div>
+          <div class="fc-actions-top">
+            <button class="chip-btn" id="fcFilterBtn" type="button">只看未熟練</button>
+            <button class="chip-btn" id="fcShuffleBtn" type="button">🔀 洗牌</button>
+          </div>
+        </div>
+
+        <div class="flashcard-stage">
+          <div class="flashcard" id="flashcard" tabindex="0" role="button" aria-label="點擊翻轉閃卡">
+            <div class="flashcard-face flashcard-front">
+              <div class="fc-face-label" id="fcFrontLabel">生字卡</div>
+              <div class="fc-main-char" id="fcMainChar"></div>
+              <div class="fc-front-hint">點一下卡片翻面看解釋 ↻</div>
+              <button class="fc-speak-btn" id="fcSpeakBtn" type="button" aria-label="朗讀這個字">
+                🔊 念給我聽
+              </button>
+            </div>
+            <div class="flashcard-face flashcard-back">
+              <div class="fc-face-label">小知識</div>
+              <div class="fc-back-head" id="fcBackHead"></div>
+              <div class="fc-meta-chips" id="fcMetaChips"></div>
+              <div class="fc-words" id="fcWords"></div>
+              <div class="fc-note" id="fcNote"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flashcard-controls">
+          <button class="nav-round-btn" id="fcPrevBtn" type="button" aria-label="上一張">←</button>
+          <button class="answer-btn review" id="fcMarkReviewBtn" type="button">再練習一次</button>
+          <button class="answer-btn known" id="fcMarkKnownBtn" type="button">已經會了 ✓</button>
+          <button class="nav-round-btn" id="fcNextBtn" type="button" aria-label="下一張">→</button>
+        </div>
+
+        <div class="panel-footer">
+          <button class="primary-btn" id="goQuizBtn" type="button">
+            準備好了！前往闖關測驗 →
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟 3：闖關小測驗 -->
+      <div class="tab-panel" id="panelQuiz" role="tabpanel">
+        <div class="card quiz-card" id="quizContainer">
+          <!-- 由 app.js 動態產生 -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>依《米果一下複習》課本照片（康軒版國小一年級下學期 第 1～6 課）整理製作 · 祝米果學習開心！</p>
+  </footer>
+
+  <!-- 慶祝彩帶容器 -->
+  <div id="confettiLayer" class="confetti-layer" aria-hidden="true"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
