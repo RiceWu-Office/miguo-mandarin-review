@@ -106,10 +106,26 @@
     return `<span class="zy"><span class="zy-ch">${escapeHtml(ch)}</span><span class="zy-ph"><span class="zy-col">${lightHtml}${syms}</span>${toneHtml}</span></span>`;
   }
 
-  // 把 "拍(ㄆㄞ)拍(ㄆㄞ)手(ㄕㄡˇ)" 轉成可切換注音顯示的 HTML（保留允許的 <strong> / <br/>）
-  function renderZhuyinText(text) {
+  // 把 "拍(ㄆㄞ)拍(ㄆㄞ)手(ㄕㄡˇ)" 與一般國字全部轉成可切換注音顯示的 HTML
+  // opts.skipChars: Set 或 字串（用來在注音題/造詞題隱藏答案字的注音）
+  function annotatePlainSegment(segment, skipSet) {
+    const dict = window.ZHUYIN_DICT || {};
+    let out = "";
+    for (const ch of segment) {
+      if (ch >= "\u4e00" && ch <= "\u9fff" && dict[ch] && (!skipSet || !skipSet.has(ch))) {
+        out += buildZhuyinHtml(ch, dict[ch]);
+      } else {
+        out += escapeHtml(ch);
+      }
+    }
+    return out;
+  }
+
+  function renderZhuyinText(text, opts = {}) {
     if (!text) return "";
-    // 保留 <br/> 與 <strong> 標籤，其餘安全轉義
+    const skipSet = opts.skipChars ? new Set(Array.from(opts.skipChars)) : null;
+
+    // 保留 <br/> 與 <strong> 標籤，其餘安全轉義並補齊注音
     const placeholders = [];
     const safe = text
       .replace(/<br\s*\/?>/gi, () => {
@@ -127,16 +143,33 @@
     let match;
     while ((match = re.exec(safe)) !== null) {
       if (match.index > lastIndex) {
-        html += escapeHtml(safe.slice(lastIndex, match.index));
+        html += annotatePlainSegment(safe.slice(lastIndex, match.index), skipSet);
       }
-      html += buildZhuyinHtml(match[1], match[2]);
+      if (skipSet && skipSet.has(match[1])) {
+        html += escapeHtml(match[1]);
+      } else {
+        html += buildZhuyinHtml(match[1], match[2]);
+      }
       lastIndex = re.lastIndex;
     }
     if (lastIndex < safe.length) {
-      html += escapeHtml(safe.slice(lastIndex));
+      html += annotatePlainSegment(safe.slice(lastIndex), skipSet);
     }
 
     return html.replace(/__PH_(\d+)__/g, (_, i) => placeholders[Number(i)]);
+  }
+
+  // 把靜態文字也補上注音（保留原本已經標過或不需要標的區塊）
+  function annotateStaticElements(selectorList) {
+    selectorList.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        if (el.dataset.zyDone === "1") return;
+        const raw = el.textContent;
+        if (!raw || !/[\u4e00-\u9fff]/.test(raw)) return;
+        el.innerHTML = renderZhuyinText(raw);
+        el.dataset.zyDone = "1";
+      });
+    });
   }
 
   // --- Web Audio 柔和音效 ---
@@ -286,19 +319,19 @@
       card.style.setProperty("--card-accent", lesson.accent);
       card.innerHTML = `
         <div class="day-card-top">
-          <span class="day-pill">Day ${lesson.day} · ${lesson.minutes} 分鐘</span>
+          <span class="day-pill">Day ${lesson.day} · ${lesson.minutes} ${renderZhuyinText("分鐘")}</span>
           <span class="day-emoji" aria-hidden="true">${lesson.emoji}</span>
         </div>
-        <h3>${lesson.lessonNo}《${lesson.title}》</h3>
-        <p class="day-sub">${escapeHtml(lesson.summaryDesc)}</p>
+        <h3>${renderZhuyinText(lesson.lessonNo)}《${renderZhuyinText(lesson.title)}》</h3>
+        <p class="day-sub">${renderZhuyinText(lesson.summaryDesc)}</p>
         <div class="day-badges">
-          <span class="mini-badge ${p.summaryDone ? "done" : ""}">${p.summaryDone ? "✓" : "○"} 重點整理</span>
-          <span class="mini-badge ${p.flashcardsDone ? "done" : ""}">${p.flashcardsDone ? "✓" : "○"} 閃卡</span>
-          <span class="mini-badge ${p.stars > 0 ? "done" : ""}">${p.stars > 0 ? "✓" : "○"} 測驗</span>
+          <span class="mini-badge ${p.summaryDone ? "done" : ""}">${p.summaryDone ? "✓" : "○"} ${renderZhuyinText("重點整理")}</span>
+          <span class="mini-badge ${p.flashcardsDone ? "done" : ""}">${p.flashcardsDone ? "✓" : "○"} ${renderZhuyinText("閃卡")}</span>
+          <span class="mini-badge ${p.stars > 0 ? "done" : ""}">${p.stars > 0 ? "✓" : "○"} ${renderZhuyinText("測驗")}</span>
         </div>
         <div class="day-card-footer">
           <span class="day-stars" aria-label="${p.stars || 0} 顆星">${starsStr}</span>
-          <span>${isComplete ? "已完成 🎉" : "開始學習 →"}</span>
+          <span>${isComplete ? `${renderZhuyinText("已完成")} 🎉` : `${renderZhuyinText("開始學習")} →`}</span>
         </div>
       `;
       card.addEventListener("click", () => openLesson(lesson.id, "summary"));
@@ -328,8 +361,8 @@
 
     $("#lessonDayBadge").textContent = `Day ${lesson.day}`;
     $("#lessonDayBadge").style.background = lesson.accent;
-    $("#lessonTitle").textContent = `${lesson.lessonNo}《${lesson.title}》`;
-    $("#lessonAuthor").textContent = `${lesson.author} · ${lesson.pages}`;
+    $("#lessonTitle").innerHTML = `${renderZhuyinText(lesson.lessonNo)}《${renderZhuyinText(lesson.title)}》`;
+    $("#lessonAuthor").innerHTML = `${renderZhuyinText(lesson.author)} · ${escapeHtml(lesson.pages)}`;
 
     renderSummary(lesson);
     initFlashcards(lesson);
@@ -406,14 +439,14 @@
       charGrid.appendChild(btn);
     });
 
-    $("#writingTipBanner").innerHTML = `✏️ ${escapeHtml(lesson.writingTip)}`;
+    $("#writingTipBanner").innerHTML = `✏️ ${renderZhuyinText(lesson.writingTip)}`;
 
     // 詞語與造句
     $("#vocabPracticeBody").innerHTML = lesson.vocabBlocks
       .map(
         (b) => `
         <div class="info-item">
-          <div class="info-item-title">${escapeHtml(b.title)}</div>
+          <div class="info-item-title">${renderZhuyinText(b.title)}</div>
           <div>${renderZhuyinText(b.text)}</div>
         </div>`
       )
@@ -423,7 +456,7 @@
       .map(
         (s) => `
         <div class="info-item">
-          <div class="info-item-title">${escapeHtml(s.title)}</div>
+          <div class="info-item-title">${renderZhuyinText(s.title)}</div>
           <div>${renderZhuyinText(s.text)}</div>
         </div>`
       )
@@ -483,11 +516,11 @@
     $("#fcMainChar").innerHTML = buildZhuyinHtml(card.ch, card.zy);
     $("#fcBackHead").innerHTML = buildZhuyinHtml(card.ch, card.zy);
     $("#fcMetaChips").innerHTML = `
-      <span class="fc-meta-chip">部首：${escapeHtml(card.radical)}</span>
-      <span class="fc-meta-chip">筆畫：${escapeHtml(card.strokes)}</span>
+      <span class="fc-meta-chip">${renderZhuyinText(`部首：${card.radical}`)}</span>
+      <span class="fc-meta-chip">${renderZhuyinText(`筆畫：${card.strokes}`)}</span>
     `;
     $("#fcWords").innerHTML = card.words.map((w) => renderZhuyinText(w)).join("　");
-    $("#fcNote").textContent = card.note;
+    $("#fcNote").innerHTML = renderZhuyinText(card.note);
   }
 
   function markCurrentCard(status) {
@@ -580,17 +613,26 @@
     const q = state.quizQuestions[state.quizIndex];
     const pct = Math.round((state.quizIndex / total) * 100);
     const labels = ["A", "B", "C", "D"];
+    // 若是注音／破音字題，不要把要考的目標字（通常在問句最後一個「」裡）先標出注音
+    let qSkipChars = "";
+    if (q.type.includes("注音") || q.type.includes("破音")) {
+      const quoted = q.question.match(/「([^」]+)」/g);
+      if (quoted && quoted.length > 0) {
+        const lastQ = quoted[quoted.length - 1].replace(/[「」]/g, "");
+        if (lastQ.length === 1) qSkipChars = lastQ;
+      }
+    }
 
     container.innerHTML = `
       <div class="quiz-top">
-        <span>第 ${state.quizIndex + 1} / ${total} 題</span>
-        <span>目前答對：${state.quizScore} 題</span>
+        <span>${renderZhuyinText(`第 ${state.quizIndex + 1} / ${total} 題`)}</span>
+        <span>${renderZhuyinText(`目前答對：${state.quizScore} 題`)}</span>
       </div>
       <div class="quiz-progress-track">
         <div class="quiz-progress-fill" style="width:${pct}%"></div>
       </div>
-      <span class="quiz-type-badge">${escapeHtml(q.type)}</span>
-      <h2 class="quiz-question">${renderZhuyinText(q.question)}</h2>
+      <span class="quiz-type-badge">${renderZhuyinText(q.type)}</span>
+      <h2 class="quiz-question">${renderZhuyinText(q.question, { skipChars: qSkipChars })}</h2>
       <div class="quiz-options" id="quizOptions">
         ${q.options
           .map(
@@ -633,12 +675,12 @@
 
     $("#quizFeedbackWrap").innerHTML = `
       <div class="quiz-feedback ${isCorrect ? "correct" : "wrong"}">
-        <div>${isCorrect ? "🎉 答對了！真聰明！" : "💪 差一點點！我們一起看看解析："}</div>
-        <div style="margin-top:4px;font-weight:500;">${escapeHtml(q.explain)}</div>
+        <div>${isCorrect ? `🎉 ${renderZhuyinText("答對了！真聰明！")}` : `💪 ${renderZhuyinText("差一點點！我們一起看看解析：")}`}</div>
+        <div style="margin-top:6px;font-weight:700;">${renderZhuyinText(q.explain)}</div>
       </div>
       <div class="quiz-next-wrap">
         <button class="primary-btn" id="nextQuestionBtn" type="button">
-          ${state.quizIndex + 1 >= state.quizQuestions.length ? "看成績 →" : "下一題 →"}
+          ${state.quizIndex + 1 >= state.quizQuestions.length ? `${renderZhuyinText("看成績")} →` : `${renderZhuyinText("下一題")} →`}
         </button>
       </div>
     `;
@@ -691,6 +733,7 @@
         const wordHint = c.words && c.words[0] ? stripZy(c.words[0]) : "";
         return {
           mode,
+          targetChar: c.ch,
           bigChar: c.ch,
           bigSub: wordHint ? `提示詞語：${wordHint}` : `${c.lessonNo}《${c.lessonTitle}》`,
           prompt: `這個字怎麼念？選出正確的注音！`,
@@ -766,9 +809,9 @@
     drillView.classList.add("active");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    $("#drillBadge").textContent = meta.badge;
+    $("#drillBadge").innerHTML = renderZhuyinText(meta.badge);
     $("#drillBadge").style.background = meta.color;
-    $("#drillTitle").textContent = meta.title;
+    $("#drillTitle").innerHTML = renderZhuyinText(meta.title);
 
     state.drillQuestions = customQuestions ? customQuestions.slice() : buildDrillQuestions(mode, scope);
     state.drillIndex = 0;
@@ -831,31 +874,31 @@
       visualHtml = `
         <div class="drill-big-wrap">
           <div class="drill-big-char">${escapeHtml(q.bigChar)}</div>
-          <div class="drill-hint-word">${escapeHtml(q.bigSub)}</div>
+          <div class="drill-hint-word">${renderZhuyinText(q.bigSub, { skipChars: q.targetChar })}</div>
         </div>`;
     } else if (q.mode === "radical") {
       visualHtml = `
         <div class="drill-big-wrap">
           <div class="drill-big-char" style="width:auto;padding:0 22px;">${buildZhuyinHtml(q.bigChar, q.bigCharZy)}</div>
-          <div class="drill-hint-word">${escapeHtml(q.bigSub)}</div>
+          <div class="drill-hint-word">${renderZhuyinText(q.bigSub)}</div>
         </div>`;
     } else {
       visualHtml = `
         <div class="drill-big-wrap">
-          <div class="drill-big-char" style="width:auto;padding:0 26px;font-size:44px;">${escapeHtml(q.bigWord)}</div>
-          <div class="drill-hint-word">${escapeHtml(q.bigSub)}</div>
+          <div class="drill-big-char" style="width:auto;padding:0 26px;font-size:42px;min-height:110px;">${renderZhuyinText(q.bigWord)}</div>
+          <div class="drill-hint-word">${renderZhuyinText(q.bigSub)}</div>
         </div>`;
     }
 
     container.innerHTML = `
       <div class="quiz-top">
-        <span>第 ${state.drillIndex + 1} / ${total} 題</span>
-        <span>目前答對：${state.drillScore} 題</span>
+        <span>${renderZhuyinText(`第 ${state.drillIndex + 1} / ${total} 題`)}</span>
+        <span>${renderZhuyinText(`目前答對：${state.drillScore} 題`)}</span>
       </div>
       <div class="quiz-progress-track">
         <div class="quiz-progress-fill" style="width:${pct}%"></div>
       </div>
-      <h2 class="quiz-question" style="text-align:center;margin-bottom:8px;">${escapeHtml(q.prompt)}</h2>
+      <h2 class="quiz-question" style="text-align:center;margin-bottom:8px;">${renderZhuyinText(q.prompt)}</h2>
       ${visualHtml}
       <div class="quiz-options" id="drillOptions">
         ${q.options
@@ -863,7 +906,9 @@
             (opt, idx) => `
           <button class="quiz-option" type="button" data-idx="${idx}">
             <span class="opt-label">${labels[idx]}</span>
-            <span class="${q.optionKind === "bpmf" ? "drill-bpmf-opt" : q.optionKind === "bigch" ? "drill-bpmf-opt" : ""}">${escapeHtml(opt)}</span>
+            <span class="${q.optionKind === "bpmf" ? "drill-bpmf-opt" : q.optionKind === "bigch" ? "drill-bpmf-opt" : ""}">${
+              q.optionKind === "plain" ? renderZhuyinText(opt) : escapeHtml(opt)
+            }</span>
           </button>`
           )
           .join("")}
@@ -900,14 +945,14 @@
     $("#drillFeedbackWrap").innerHTML = `
       <div class="quiz-feedback ${isCorrect ? "correct" : "wrong"}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <span>${isCorrect ? "🎉 答對了！真厲害！" : "💪 沒關係！看解析再記一次："}</span>
-          <button class="chip-btn" id="drillSpeakBtn" type="button">🔊 念給我聽</button>
+          <span>${isCorrect ? `🎉 ${renderZhuyinText("答對了！真厲害！")}` : `💪 ${renderZhuyinText("沒關係！看解析再記一次：")}`}</span>
+          <button class="chip-btn" id="drillSpeakBtn" type="button">🔊 ${renderZhuyinText("念給我聽")}</button>
         </div>
-        <div style="margin-top:6px;font-weight:500;">${escapeHtml(q.explain)}</div>
+        <div style="margin-top:6px;font-weight:700;">${renderZhuyinText(q.explain)}</div>
       </div>
       <div class="quiz-next-wrap">
         <button class="primary-btn" id="drillNextBtn" type="button">
-          ${state.drillIndex + 1 >= state.drillQuestions.length ? "看成績 →" : "下一題 →"}
+          ${state.drillIndex + 1 >= state.drillQuestions.length ? `${renderZhuyinText("看成績")} →` : `${renderZhuyinText("下一題")} →`}
         </button>
       </div>
     `;
@@ -1040,6 +1085,21 @@
   });
 
   // 初始化
+  annotateStaticElements([
+    ".hero-pill",
+    ".hero-desc",
+    ".section-heading h2",
+    ".hint-tag",
+    ".drill-copy strong",
+    ".drill-copy small",
+    ".drill-go",
+    ".card-head h2",
+    ".step-tab strong",
+    ".step-tab small",
+    ".fc-front-hint",
+    ".answer-btn",
+    ".site-footer p"
+  ]);
   updateTimerDisplay();
   renderHome();
 })();

@@ -22,6 +22,7 @@
 2. 將這個資料夾裡的檔案全部上傳到 repository 根目錄：
    - `index.html`
    - `styles.css`
+   - `zhuyin-dict.js`
    - `data.js`
    - `app.js`
    - `README.md`
