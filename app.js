@@ -7,7 +7,7 @@
     currentTab: "summary",
     zhuyinOn: true,
     soundOn: true,
-    progress: loadProgress(), // { [lessonId]: { summaryDone, flashcardsDone, quizBest, stars, cardStatus: { ch: 'known'|'review' } } }
+    progress: loadProgress(),
     // 閃卡狀態
     fcList: [],
     fcIndex: 0,
@@ -32,7 +32,6 @@
     timerHandle: null
   };
 
-  // DOM 參考
   const $ = (sel) => document.querySelector(sel);
   const homeView = $("#homeView");
   const lessonView = $("#lessonView");
@@ -58,7 +57,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }
 
@@ -77,7 +76,7 @@
 
   // --- 注音解析渲染（台灣國小教科書右側直式注音） ---
   function escapeHtml(str) {
-    return str
+    return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
@@ -106,8 +105,6 @@
     return `<span class="zy"><span class="zy-ch">${escapeHtml(ch)}</span><span class="zy-ph"><span class="zy-col">${lightHtml}${syms}</span>${toneHtml}</span></span>`;
   }
 
-  // 把 "拍(ㄆㄞ)拍(ㄆㄞ)手(ㄕㄡˇ)" 與一般國字全部轉成可切換注音顯示的 HTML
-  // opts.skipChars: Set 或 字串（用來在注音題/造詞題隱藏答案字的注音）
   function annotatePlainSegment(segment, skipSet) {
     const dict = window.ZHUYIN_DICT || {};
     let out = "";
@@ -125,9 +122,8 @@
     if (!text) return "";
     const skipSet = opts.skipChars ? new Set(Array.from(opts.skipChars)) : null;
 
-    // 保留 <br/> 與 <strong> 標籤，其餘安全轉義並補齊注音
     const placeholders = [];
-    const safe = text
+    const safe = String(text)
       .replace(/<br\s*\/?>/gi, () => {
         placeholders.push("<br/>");
         return `__PH_${placeholders.length - 1}__`;
@@ -159,7 +155,6 @@
     return html.replace(/__PH_(\d+)__/g, (_, i) => placeholders[Number(i)]);
   }
 
-  // 把靜態文字也補上注音（保留原本已經標過或不需要標的區塊）
   function annotateStaticElements(selectorList) {
     selectorList.forEach((sel) => {
       document.querySelectorAll(sel).forEach((el) => {
@@ -226,8 +221,7 @@
   function speak(text) {
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    // 移除括號注音與 HTML 標籤，只念國字
-    const clean = text
+    const clean = String(text)
       .replace(/<[^>]+>/g, "")
       .replace(/\([^)]+\)/g, "")
       .replace(/[　\s]+/g, " ")
@@ -235,7 +229,7 @@
     if (!clean) return;
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = "zh-TW";
-    utter.rate = 0.85; // 慢一點點更適合一年級
+    utter.rate = 0.85;
     utter.pitch = 1.05;
     window.speechSynthesis.speak(utter);
   }
@@ -243,8 +237,8 @@
   // --- 彩帶慶祝 ---
   function launchConfetti() {
     const layer = $("#confettiLayer");
-    const colors = ["#f0824a", "#f2b735", "#3ea585", "#4f8fcc", "#e36574"];
-    for (let i = 0; i < 36; i++) {
+    const colors = ["#c84b1e", "#c98600", "#1f6b52", "#1f5487", "#9e2835"];
+    for (let i = 0; i < 32; i++) {
       const piece = document.createElement("div");
       piece.className = "confetti-piece";
       piece.style.left = `${Math.random() * 100}%`;
@@ -295,6 +289,16 @@
     updateTimerDisplay();
   }
 
+  // --- 找出今日建議練習的單元（第一個未完成的單元，全部完成則選第一課） ---
+  function getTodayLesson() {
+    for (const lesson of window.LESSONS_DATA) {
+      const p = getLessonProgress(lesson.id);
+      const isComplete = p.summaryDone && p.flashcardsDone && p.stars > 0;
+      if (!isComplete) return lesson;
+    }
+    return window.LESSONS_DATA[0];
+  }
+
   // --- 首頁渲染 ---
   function renderHome() {
     homeView.classList.add("active");
@@ -302,6 +306,34 @@
     drillView.classList.remove("active");
     state.currentLessonId = null;
 
+    // 1. 渲染 Spotlight 今日工作台
+    const today = getTodayLesson();
+    $("#spotlightTitle").innerHTML = renderZhuyinText(`今天練${today.lessonNo}《${today.title}》`);
+    $("#todayDayLabel").innerHTML = renderZhuyinText(`第 ${today.day} 天 · ${today.minutes} 分鐘`);
+    $("#todayPagesLabel").innerHTML = renderZhuyinText(today.pages);
+    $("#todayPlanLine").innerHTML = renderZhuyinText("課文 6 分鐘 · 閃卡 7 分鐘 · 測驗 7 分鐘（點生字可聽發音）");
+
+    const specimenRow = $("#todaySpecimenRow");
+    specimenRow.innerHTML = "";
+    today.chars.slice(0, 4).forEach((c) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "specimen-box";
+      btn.innerHTML = `
+        <span class="specimen-main">${buildZhuyinHtml(c.ch, c.zy)}</span>
+        <span class="specimen-rad">${renderZhuyinText(c.radical)}</span>
+      `;
+      btn.addEventListener("click", () => {
+        playFlipSfx();
+        speak(`${c.ch}，${c.radical}，${(c.words[0] || "").replace(/\([^)]+\)/g, "")}`);
+      });
+      specimenRow.appendChild(btn);
+    });
+
+    $("#startTodayBtn").onclick = () => openLesson(today.id, "summary");
+    $("#startTodayQuizBtn").onclick = () => openLesson(today.id, "quiz");
+
+    // 2. 渲染 6 天進度目錄
     let completedDays = 0;
     let totalStars = 0;
 
@@ -313,33 +345,37 @@
       totalStars += p.stars || 0;
 
       const starsStr = "★".repeat(p.stars || 0) + "☆".repeat(3 - (p.stars || 0));
+      const sampleCharsHtml = lesson.chars
+        .slice(0, 6)
+        .map((c) => buildZhuyinHtml(c.ch, c.zy))
+        .join("");
+
       const card = document.createElement("button");
       card.type = "button";
       card.className = "day-card";
       card.style.setProperty("--card-accent", lesson.accent);
       card.innerHTML = `
         <div class="day-card-top">
-          <span class="day-pill">Day ${lesson.day} · ${lesson.minutes} ${renderZhuyinText("分鐘")}</span>
-          <span class="day-emoji" aria-hidden="true">${lesson.emoji}</span>
+          <span class="day-num-label">${renderZhuyinText(`第 ${lesson.day} 天 · ${lesson.chars.length} 個生字`)}</span>
+          <span class="day-stars" aria-label="${p.stars || 0} 顆星">${starsStr}</span>
         </div>
         <h3>${renderZhuyinText(lesson.lessonNo)}《${renderZhuyinText(lesson.title)}》</h3>
-        <p class="day-sub">${renderZhuyinText(lesson.summaryDesc)}</p>
-        <div class="day-badges">
-          <span class="mini-badge ${p.summaryDone ? "done" : ""}">${p.summaryDone ? "✓" : "○"} ${renderZhuyinText("重點整理")}</span>
-          <span class="mini-badge ${p.flashcardsDone ? "done" : ""}">${p.flashcardsDone ? "✓" : "○"} ${renderZhuyinText("閃卡")}</span>
-          <span class="mini-badge ${p.stars > 0 ? "done" : ""}">${p.stars > 0 ? "✓" : "○"} ${renderZhuyinText("測驗")}</span>
-        </div>
+        <div class="day-sample-chars">${sampleCharsHtml}</div>
         <div class="day-card-footer">
-          <span class="day-stars" aria-label="${p.stars || 0} 顆星">${starsStr}</span>
-          <span>${isComplete ? `${renderZhuyinText("已完成")} 🎉` : `${renderZhuyinText("開始學習")} →`}</span>
+          <div class="day-badges">
+            <span class="mini-badge ${p.summaryDone ? "done" : ""}">${p.summaryDone ? "✓" : "○"} ${renderZhuyinText("課文")}</span>
+            <span class="mini-badge ${p.flashcardsDone ? "done" : ""}">${p.flashcardsDone ? "✓" : "○"} ${renderZhuyinText("閃卡")}</span>
+            <span class="mini-badge ${p.stars > 0 ? "done" : ""}">${p.stars > 0 ? "✓" : "○"} ${renderZhuyinText("測驗")}</span>
+          </div>
+          <span class="day-open-label">${renderZhuyinText(isComplete ? "再複習" : "進入單元")}</span>
         </div>
       `;
       card.addEventListener("click", () => openLesson(lesson.id, "summary"));
       dayGrid.appendChild(card);
     });
 
-    $("#overallStatusText").textContent = `已完成 ${completedDays} / ${window.LESSONS_DATA.length} 天`;
-    $("#overallStarsText").textContent = `⭐ ${totalStars} / ${window.LESSONS_DATA.length * 3} 顆星`;
+    $("#overallStatusText").innerHTML = renderZhuyinText(`完成 ${completedDays} / ${window.LESSONS_DATA.length} 天`);
+    $("#overallStarsText").innerHTML = renderZhuyinText(`${totalStars} / ${window.LESSONS_DATA.length * 3} 顆星`);
     const pct = Math.round((totalStars / (window.LESSONS_DATA.length * 3)) * 100);
     $("#overallProgressFill").style.width = `${pct}%`;
   }
@@ -359,10 +395,10 @@
     lessonView.classList.add("active");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    $("#lessonDayBadge").textContent = `Day ${lesson.day}`;
-    $("#lessonDayBadge").style.background = lesson.accent;
+    $("#lessonDayBadge").innerHTML = renderZhuyinText(`第 ${lesson.day} 天`);
+    $("#lessonDayBadge").style.background = "#c84b1e";
     $("#lessonTitle").innerHTML = `${renderZhuyinText(lesson.lessonNo)}《${renderZhuyinText(lesson.title)}》`;
-    $("#lessonAuthor").innerHTML = `${renderZhuyinText(lesson.author)} · ${escapeHtml(lesson.pages)}`;
+    $("#lessonAuthor").innerHTML = `${renderZhuyinText(lesson.author)} · ${renderZhuyinText(lesson.pages)}`;
 
     renderSummary(lesson);
     initFlashcards(lesson);
@@ -400,27 +436,24 @@
 
   // --- 步驟 1：重點整理 ---
   function renderSummary(lesson) {
-    // 課文
     $("#lessonTextBody").innerHTML = lesson.poemLines
       .map((line) => `<p class="poem-line">${renderZhuyinText(line)}</p>`)
       .join("");
 
-    // 識字小發現
     const evo = lesson.discovery.evolution;
     const extra = lesson.discovery.extra;
     $("#lessonDiscoveryBody").innerHTML = `
       <div class="discovery-box">
-        <strong class="label">🌳 ${escapeHtml(evo.title)}：${escapeHtml(evo.char)}</strong>
-        <div class="evo-chain">${evo.steps.map((s) => `<span>${escapeHtml(s)}</span>`).join(" → ")}</div>
+        <strong class="label">${renderZhuyinText(`${evo.title}：${evo.char}`)}</strong>
+        <div class="evo-chain">${evo.steps.map((s) => `<span>${renderZhuyinText(s)}</span>`).join(" → ")}</div>
         <div style="margin-top:6px;">${renderZhuyinText(evo.note)}</div>
       </div>
       <div class="discovery-box warm">
-        <strong class="label">💡 ${escapeHtml(extra.title)}</strong>
+        <strong class="label">${renderZhuyinText(extra.title)}</strong>
         <div>${renderZhuyinText(extra.content)}</div>
       </div>
     `;
 
-    // 生字網格
     const charGrid = $("#charGrid");
     charGrid.innerHTML = "";
     lesson.chars.forEach((c) => {
@@ -429,7 +462,7 @@
       btn.className = "char-tile";
       btn.innerHTML = `
         ${buildZhuyinHtml(c.ch, c.zy)}
-        <span class="char-meta">${escapeHtml(c.radical)} · ${escapeHtml(c.strokes)}</span>
+        <span class="char-meta">${renderZhuyinText(c.radical)} · ${escapeHtml(c.strokes)}</span>
         <span class="char-word">${renderZhuyinText(c.words[0] || "")}</span>
       `;
       btn.addEventListener("click", () => {
@@ -439,9 +472,8 @@
       charGrid.appendChild(btn);
     });
 
-    $("#writingTipBanner").innerHTML = `✏️ ${renderZhuyinText(lesson.writingTip)}`;
+    $("#writingTipBanner").innerHTML = renderZhuyinText(lesson.writingTip);
 
-    // 詞語與造句
     $("#vocabPracticeBody").innerHTML = lesson.vocabBlocks
       .map(
         (b) => `
@@ -486,20 +518,20 @@
     const knownCount = lesson.chars.filter((c) => p.cardStatus[c.ch] === "known").length;
     const reviewCount = lesson.chars.filter((c) => p.cardStatus[c.ch] === "review").length;
 
-    $("#fcKnownText").textContent = `已會 ${knownCount} 張`;
-    $("#fcReviewText").textContent = `再練習 ${reviewCount} 張`;
+    $("#fcKnownText").innerHTML = renderZhuyinText(`已會 ${knownCount} 張`);
+    $("#fcReviewText").innerHTML = renderZhuyinText(`再練 ${reviewCount} 張`);
 
     const visible = getVisibleFlashcards();
     const cardEl = $("#flashcard");
     cardEl.classList.remove("flipped");
 
     if (visible.length === 0) {
-      $("#fcCountText").textContent = "全部熟練囉！";
-      $("#fcFrontLabel").textContent = "太棒了";
-      $("#fcMainChar").innerHTML = `<span class="zy-ch" style="font-size:64px">🎉</span>`;
-      $("#fcBackHead").innerHTML = "全部已會！";
+      $("#fcCountText").innerHTML = renderZhuyinText("全部熟練囉！");
+      $("#fcFrontLabel").innerHTML = renderZhuyinText("太棒了");
+      $("#fcMainChar").innerHTML = `<span class="zy-ch" style="font-size:64px">★</span>`;
+      $("#fcBackHead").innerHTML = renderZhuyinText("全部已會！");
       $("#fcMetaChips").innerHTML = "";
-      $("#fcWords").innerHTML = "可以把篩選關掉再複習一次，或直接去闖關測驗！";
+      $("#fcWords").innerHTML = renderZhuyinText("可以直接去闖關測驗！");
       $("#fcNote").innerHTML = "";
       return;
     }
@@ -509,9 +541,10 @@
 
     const card = visible[state.fcIndex];
     const status = p.cardStatus[card.ch];
-    $("#fcCountText").textContent = `第 ${state.fcIndex + 1} / ${visible.length} 張`;
-    $("#fcFrontLabel").textContent =
-      status === "known" ? "已會 ✓" : status === "review" ? "再練習 ↻" : "生字卡";
+    $("#fcCountText").innerHTML = renderZhuyinText(`第 ${state.fcIndex + 1} / ${visible.length} 張`);
+    $("#fcFrontLabel").innerHTML = renderZhuyinText(
+      status === "known" ? "已會" : status === "review" ? "再練" : "生字卡"
+    );
 
     $("#fcMainChar").innerHTML = buildZhuyinHtml(card.ch, card.zy);
     $("#fcBackHead").innerHTML = buildZhuyinHtml(card.ch, card.zy);
@@ -579,31 +612,29 @@
         earnedStars === 3
           ? "太厲害了！每一題都答對，拿到滿分 3 顆星！"
           : earnedStars === 2
-          ? "表現很棒喔！再練習一下錯題就能拿 3 顆星！"
-          : "加油加油！先回閃卡看看，再挑戰一次吧！";
+          ? "表現很棒喔！再練一下錯題就能拿 3 顆星！"
+          : "加油！先回閃卡看看，再挑戰一次吧！";
 
       container.innerHTML = `
         <div class="quiz-result">
-          <div class="result-stars">${"⭐".repeat(earnedStars)}${"☆".repeat(3 - earnedStars)}</div>
-          <h2>答對 ${state.quizScore} / ${total} 題</h2>
-          <p>${msg}</p>
+          <div class="result-stars">${"★".repeat(earnedStars)}${"☆".repeat(3 - earnedStars)}</div>
+          <h2>${renderZhuyinText(`答對 ${state.quizScore} / ${total} 題`)}</h2>
+          <p>${renderZhuyinText(msg)}</p>
           <div class="result-actions">
             ${
               state.quizWrongList.length > 0
-                ? `<button class="primary-btn" id="retryWrongBtn" type="button">重練錯題（${state.quizWrongList.length} 題）</button>`
+                ? `<button class="ts-button" id="retryWrongBtn" type="button">${renderZhuyinText(`重練錯題（${state.quizWrongList.length} 題）`)}</button>`
                 : ""
             }
-            <button class="secondary-btn" id="retryAllBtn" type="button">再測一次</button>
-            <button class="secondary-btn" id="resultHomeBtn" type="button">回 6 天進度表</button>
+            <button class="subtle-btn" id="retryAllBtn" type="button">${renderZhuyinText("再測一次")}</button>
+            <button class="subtle-btn" id="resultHomeBtn" type="button">${renderZhuyinText("回首頁")}</button>
           </div>
         </div>
       `;
 
       const retryWrongBtn = $("#retryWrongBtn");
       if (retryWrongBtn) {
-        retryWrongBtn.addEventListener("click", () => {
-          initQuiz(lesson, state.quizWrongList);
-        });
+        retryWrongBtn.addEventListener("click", () => initQuiz(lesson, state.quizWrongList));
       }
       $("#retryAllBtn").addEventListener("click", () => initQuiz(lesson, lesson.quiz));
       $("#resultHomeBtn").addEventListener("click", renderHome);
@@ -613,7 +644,7 @@
     const q = state.quizQuestions[state.quizIndex];
     const pct = Math.round((state.quizIndex / total) * 100);
     const labels = ["A", "B", "C", "D"];
-    // 若是注音／破音字題，不要把要考的目標字（通常在問句最後一個「」裡）先標出注音
+
     let qSkipChars = "";
     if (q.type.includes("注音") || q.type.includes("破音")) {
       const quoted = q.question.match(/「([^」]+)」/g);
@@ -675,12 +706,12 @@
 
     $("#quizFeedbackWrap").innerHTML = `
       <div class="quiz-feedback ${isCorrect ? "correct" : "wrong"}">
-        <div>${isCorrect ? `🎉 ${renderZhuyinText("答對了！真聰明！")}` : `💪 ${renderZhuyinText("差一點點！我們一起看看解析：")}`}</div>
+        <div>${renderZhuyinText(isCorrect ? "答對了！真聰明！" : "差一點點！一起看解析：")}</div>
         <div style="margin-top:6px;font-weight:700;">${renderZhuyinText(q.explain)}</div>
       </div>
       <div class="quiz-next-wrap">
-        <button class="primary-btn" id="nextQuestionBtn" type="button">
-          ${state.quizIndex + 1 >= state.quizQuestions.length ? `${renderZhuyinText("看成績")} →` : `${renderZhuyinText("下一題")} →`}
+        <button class="ts-button" id="nextQuestionBtn" type="button">
+          ${renderZhuyinText(state.quizIndex + 1 >= state.quizQuestions.length ? "看成績" : "下一題")}
         </button>
       </div>
     `;
@@ -689,6 +720,7 @@
       state.quizIndex += 1;
       state.quizAnswered = false;
       renderQuiz();
+      $("#nextQuestionBtn")?.blur();
     });
   }
 
@@ -754,7 +786,7 @@
           mode,
           bigChar: c.ch,
           bigCharZy: c.zy,
-          bigSub: `總筆畫：${c.strokes}（扣除部首／總筆畫）`,
+          bigSub: `筆畫：${c.strokes}（扣除部首／總筆畫）`,
           prompt: `「${c.ch}」是什麼部首？`,
           options,
           optionKind: "plain",
@@ -765,7 +797,6 @@
       });
     }
 
-    // mode === "vocab"（造詞填空）
     const vocabItems = [];
     pool.forEach((c) => {
       const candidates = (c.words || []).filter((w) => {
@@ -799,9 +830,9 @@
     state.drillScope = scope;
 
     const meta = {
-      zhuyin: { title: "注音練習", badge: "ㄅㄆㄇ 特訓", color: "#eb6e44" },
-      radical: { title: "部首練習", badge: "部首特訓", color: "#2d8f70" },
-      vocab: { title: "造詞練習", badge: "造詞特訓", color: "#3f7cb8" }
+      zhuyin: { title: "注音練習", badge: "注音特訓", color: "#c84b1e" },
+      radical: { title: "部首練習", badge: "部首特訓", color: "#1f6b52" },
+      vocab: { title: "造詞練習", badge: "造詞特訓", color: "#1f5487" }
     }[mode];
 
     homeView.classList.remove("active");
@@ -826,7 +857,7 @@
     const total = state.drillQuestions.length;
 
     if (total === 0) {
-      container.innerHTML = `<div class="quiz-result"><h2>這個範圍暫時沒有題目喔！</h2><p>試試看切換成「全部（第 1～6 課）」。</p></div>`;
+      container.innerHTML = `<div class="quiz-result"><h2>${renderZhuyinText("這個範圍暫時沒有題目喔！")}</h2></div>`;
       return;
     }
 
@@ -838,23 +869,23 @@
 
       container.innerHTML = `
         <div class="quiz-result">
-          <div class="result-stars">${"⭐".repeat(stars)}${"☆".repeat(3 - stars)}</div>
-          <h2>特訓完成！答對 ${state.drillScore} / ${total} 題</h2>
-          <p>${
+          <div class="result-stars">${"★".repeat(stars)}${"☆".repeat(3 - stars)}</div>
+          <h2>${renderZhuyinText(`特訓完成！答對 ${state.drillScore} / ${total} 題`)}</h2>
+          <p>${renderZhuyinText(
             stars === 3
               ? "太強了！全部都答對，給你大大的讚！"
               : stars === 2
-              ? "很棒喔！再練習一下錯題就會更熟練！"
+              ? "很棒喔！再練一下錯題就會更熟練！"
               : "沒關係，多練幾次一定會越來越厲害！"
-          }</p>
+          )}</p>
           <div class="result-actions">
             ${
               state.drillWrongList.length > 0
-                ? `<button class="primary-btn" id="drillRetryWrongBtn" type="button">重練錯題（${state.drillWrongList.length} 題）</button>`
+                ? `<button class="ts-button" id="drillRetryWrongBtn" type="button">${renderZhuyinText(`重練錯題（${state.drillWrongList.length} 題）`)}</button>`
                 : ""
             }
-            <button class="secondary-btn" id="drillNewRoundBtn" type="button">再來 10 題</button>
-            <button class="secondary-btn" id="drillDoneHomeBtn" type="button">回首頁</button>
+            <button class="subtle-btn" id="drillNewRoundBtn" type="button">${renderZhuyinText("再來 10 題")}</button>
+            <button class="subtle-btn" id="drillDoneHomeBtn" type="button">${renderZhuyinText("回首頁")}</button>
           </div>
         </div>
       `;
@@ -879,13 +910,13 @@
     } else if (q.mode === "radical") {
       visualHtml = `
         <div class="drill-big-wrap">
-          <div class="drill-big-char" style="width:auto;padding:0 22px;">${buildZhuyinHtml(q.bigChar, q.bigCharZy)}</div>
+          <div class="drill-big-char">${buildZhuyinHtml(q.bigChar, q.bigCharZy)}</div>
           <div class="drill-hint-word">${renderZhuyinText(q.bigSub)}</div>
         </div>`;
     } else {
       visualHtml = `
         <div class="drill-big-wrap">
-          <div class="drill-big-char" style="width:auto;padding:0 26px;font-size:42px;min-height:110px;">${renderZhuyinText(q.bigWord)}</div>
+          <div class="drill-big-char" style="font-size:42px;">${renderZhuyinText(q.bigWord)}</div>
           <div class="drill-hint-word">${renderZhuyinText(q.bigSub)}</div>
         </div>`;
     }
@@ -898,7 +929,7 @@
       <div class="quiz-progress-track">
         <div class="quiz-progress-fill" style="width:${pct}%"></div>
       </div>
-      <h2 class="quiz-question" style="text-align:center;margin-bottom:8px;">${renderZhuyinText(q.prompt)}</h2>
+      <h2 class="quiz-question" style="text-align:center;margin-bottom:10px;">${renderZhuyinText(q.prompt)}</h2>
       ${visualHtml}
       <div class="quiz-options" id="drillOptions">
         ${q.options
@@ -906,7 +937,7 @@
             (opt, idx) => `
           <button class="quiz-option" type="button" data-idx="${idx}">
             <span class="opt-label">${labels[idx]}</span>
-            <span class="${q.optionKind === "bpmf" ? "drill-bpmf-opt" : q.optionKind === "bigch" ? "drill-bpmf-opt" : ""}">${
+            <span class="${q.optionKind === "bpmf" || q.optionKind === "bigch" ? "drill-bpmf-opt" : ""}">${
               q.optionKind === "plain" ? renderZhuyinText(opt) : escapeHtml(opt)
             }</span>
           </button>`
@@ -945,14 +976,14 @@
     $("#drillFeedbackWrap").innerHTML = `
       <div class="quiz-feedback ${isCorrect ? "correct" : "wrong"}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <span>${isCorrect ? `🎉 ${renderZhuyinText("答對了！真厲害！")}` : `💪 ${renderZhuyinText("沒關係！看解析再記一次：")}`}</span>
-          <button class="chip-btn" id="drillSpeakBtn" type="button">🔊 ${renderZhuyinText("念給我聽")}</button>
+          <span>${renderZhuyinText(isCorrect ? "答對了！真厲害！" : "沒關係！看解析再記一次：")}</span>
+          <button class="chip-btn" id="drillSpeakBtn" type="button">${renderZhuyinText("念給我聽")}</button>
         </div>
         <div style="margin-top:6px;font-weight:700;">${renderZhuyinText(q.explain)}</div>
       </div>
       <div class="quiz-next-wrap">
-        <button class="primary-btn" id="drillNextBtn" type="button">
-          ${state.drillIndex + 1 >= state.drillQuestions.length ? `${renderZhuyinText("看成績")} →` : `${renderZhuyinText("下一題")} →`}
+        <button class="ts-button" id="drillNextBtn" type="button">
+          ${renderZhuyinText(state.drillIndex + 1 >= state.drillQuestions.length ? "看成績" : "下一題")}
         </button>
       </div>
     `;
@@ -979,14 +1010,14 @@
     document.body.classList.toggle("hide-zhuyin", !state.zhuyinOn);
     zhuyinToggleBtn.classList.toggle("active", state.zhuyinOn);
     zhuyinToggleBtn.setAttribute("aria-pressed", String(state.zhuyinOn));
-    zhuyinToggleBtn.innerHTML = `<span class="chip-dot"></span>${state.zhuyinOn ? "注音開" : "注音關"}`;
+    zhuyinToggleBtn.textContent = state.zhuyinOn ? "注音開" : "注音關";
   });
 
   soundToggleBtn.addEventListener("click", () => {
     state.soundOn = !state.soundOn;
     soundToggleBtn.classList.toggle("active", state.soundOn);
     soundToggleBtn.setAttribute("aria-pressed", String(state.soundOn));
-    soundToggleBtn.innerHTML = `<span class="chip-icon" aria-hidden="true">${state.soundOn ? "🔊" : "🔇"}</span>${state.soundOn ? "音效開" : "音效關"}`;
+    soundToggleBtn.textContent = state.soundOn ? "音效開" : "音效關";
   });
 
   timerToggleBtn.addEventListener("click", toggleTimer);
@@ -1031,7 +1062,6 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  // 閃卡互動
   $("#flashcard").addEventListener("click", (e) => {
     if (e.target.closest("#fcSpeakBtn")) return;
     playFlipSfx();
@@ -1076,28 +1106,33 @@
 
   $("#fcShuffleBtn").addEventListener("click", () => {
     playFlipSfx();
-    for (let i = state.fcList.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [state.fcList[i], state.fcList[j]] = [state.fcList[j], state.fcList[i]];
-    }
+    state.fcList = shuffle(state.fcList);
     state.fcIndex = 0;
     renderFlashcard();
   });
 
-  // 初始化
+  // 初始化靜態元素注音
   annotateStaticElements([
-    ".hero-pill",
-    ".hero-desc",
+    "#startTodayBtn",
+    "#startTodayQuizBtn",
+    "#drillPanelHeading",
+    "#drillCountNote",
+    ".drill-row-text strong",
+    ".drill-row-text small",
     ".section-heading h2",
-    ".hint-tag",
-    ".drill-copy strong",
-    ".drill-copy small",
-    ".drill-go",
+    ".back-btn",
+    ".speak-pill",
     ".card-head h2",
+    ".hint-tag",
     ".step-tab strong",
     ".step-tab small",
     ".fc-front-hint",
+    ".fc-speak-btn",
     ".answer-btn",
+    "#completeSummaryBtn",
+    "#goQuizBtn",
+    "#fcFilterBtn",
+    "#fcShuffleBtn",
     ".site-footer p"
   ]);
   updateTimerDisplay();
